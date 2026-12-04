@@ -5,19 +5,17 @@ on:
     branches: [main]
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: ruijing-pages
   cancel-in-progress: false
 jobs:
-  pages:
+  build:
     if: github.event.repository.private == false && github.ref_name == 'main' && vars.WORKER_API_BASE != ''
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
     env:
       VITE_API_BASE: ${{ vars.WORKER_API_BASE }}
       WORKER_API_BASE: ${{ vars.WORKER_API_BASE }}
@@ -25,14 +23,14 @@ jobs:
       VITE_ROUTING_ORIGINS: ${{ vars.ROUTING_ORIGINS }}
       npm_config_cache: ${{ github.workspace }}/.cache/npm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       - run: npm ci --ignore-scripts
       - run: |
           test -n "$PAGES_ORIGIN"
@@ -42,9 +40,20 @@ jobs:
         env:
           PAGES_ORIGIN: https://${{ steps.pages.outputs.host }}
           PAGES_BASE: ${{ steps.pages.outputs.base_path }}/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist-pages
           retention-days: 1
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
       - id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

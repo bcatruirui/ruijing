@@ -6,7 +6,7 @@
 
 1. 核实 Cloudflare 账户和 Worker 都使用 Free，且不存在计费绑定。正式 API 使用 `https://api-ip.ruirui.uk`，由 `wrangler.jsonc` 绑定至 `ruijing-ip`。保持 Pseudo IPv4 的覆盖模式关闭，以保留实际地址族。
 2. 执行 `node scripts/refresh-data.mjs --force`、`npm test`、`npm run build` 和 `npm run worker:check`。核验 `reports/budget.json` 和新鲜度。正常报告必须读取有效 IPv4/IPv6 ASN、城市和网络分类来源。
-3. 首次可由已登录的 Wrangler 执行 Worker 部署，并设置 `ALLOWED_APP_ORIGINS` 为 `["https://ip.ruirui.uk","https://bcatruirui.github.io"]`。发布时保持 `DNS_PUBLIC_VERIFIED=false`。启用持续更新时，在 GitHub Actions 变量设置 `INTEL_REFRESH_ENABLED=true`、`INTEL_RELEASE_ENABLED=true`、`WORKER_API_BASE`、`PAGES_ORIGIN=https://ip.ruirui.uk` 和 `CLOUDFLARE_ACCOUNT_ID`，并在 `ruijing-worker` 环境设置限定账号及所需 Worker 发布权限的 `CLOUDFLARE_API_TOKEN`。工作流 **Refresh and verify public IP intelligence** 首次部署可勾选 `bootstrap`。需要更新同一数据版本的 Worker 代码时勾选 `publish_code`。
+3. 首次使用已登录的 Wrangler 建立 Worker 和自定义域名绑定，并设置 `ALLOWED_APP_ORIGINS` 为 `["https://ip.ruirui.uk","https://bcatruirui.github.io"]`。发布时保持 `DNS_PUBLIC_VERIFIED=false`。启用持续更新时，在 GitHub Actions 变量设置 `INTEL_REFRESH_ENABLED=true`、`INTEL_RELEASE_ENABLED=true`、`WORKER_API_BASE`、`PAGES_ORIGIN=https://ip.ruirui.uk` 和 `CLOUDFLARE_ACCOUNT_ID`。在仅允许 `main` 发布的 `ruijing-worker` 环境密钥中保存 `CLOUDFLARE_API_TOKEN`。令牌只选择 `ruijing-ip`，授予 **Individual Workers Editor**。工作流只上传和发布 Worker 版本。对已建立的 Worker，若 API 尚未就绪，可以在 **Refresh and verify public IP intelligence** 中勾选 `bootstrap`。需要更新同一数据版本的 Worker 代码时勾选 `publish_code`。
 4. 验证预览请求的 CORS、错误码、真实访客公网 IP、两种地址族、冷/热 CPU 和并发内存。跨域调用会消耗预检额度。记录最近两个成功版本 ID。故障时用 Cloudflare 控制台回滚到上一成功版本，同一 Worker 版本提供匹配的数据分片与索引。
 
 定时任务使用标准 Linux runner，每两小时检查短效源，慢源按日检查。工作流验证后仅发布已变化的快照。可选的 `INTEL_FREE_CACHE_ENABLED=true` 复用公共快照和原始下载。保持 GitHub 默认免费缓存上限或更低，并核实账单硬停止设置后再开。独立上游任务会检查线上数据是否过期。

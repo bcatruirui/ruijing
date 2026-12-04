@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       bootstrap:
-        description: 'First deployment only: allow a missing published API'
+        description: 'Already provisioned Worker only: allow a missing published API'
         type: boolean
         default: false
       publish_code:
@@ -28,13 +28,13 @@ jobs:
       PAGES_ORIGIN: ${{ vars.PAGES_ORIGIN }}
       npm_config_cache: ${{ github.workspace }}/.cache/npm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: vars.INTEL_FREE_CACHE_ENABLED == 'true'
         with:
           path: |
@@ -58,23 +58,40 @@ jobs:
           fi
         env:
           BOOTSTRAP: ${{ inputs.bootstrap }}
-      - if: vars.INTEL_RELEASE_ENABLED == 'true' && (steps.version.outputs.changed == 'true' || inputs.publish_code == true)
+      - id: release
+        name: Publish Worker version
+        if: vars.INTEL_RELEASE_ENABLED == 'true' && (steps.version.outputs.changed == 'true' || inputs.publish_code == true)
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
           allowed=$(node -e 'console.log(JSON.stringify([...new Set([process.env.PAGES_ORIGIN, process.env.PAGES_PREVIEW_ORIGIN].filter(Boolean))]))')
-          node scripts/project-command.mjs worker deploy --var "ALLOWED_APP_ORIGINS:$allowed" --var "DNS_PUBLIC_VERIFIED:$DNS_PUBLIC_VERIFIED"
+          upload_output=$(mktemp "$RUNNER_TEMP/ruijing-worker-upload.XXXXXX")
+          WRANGLER_OUTPUT_FILE_PATH="$upload_output" node scripts/project-command.mjs worker versions upload --var "ALLOWED_APP_ORIGINS:$allowed" --var "DNS_PUBLIC_VERIFIED:$DNS_PUBLIC_VERIFIED"
+          version_id=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const records = readFileSync(process.argv[1], "utf8").trim().split("\n");
+            const upload = records.map(line => JSON.parse(line)).findLast(record => record.type === "version-upload");
+            if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(upload?.version_id))
+              throw new Error("Wrangler did not return a Worker version ID");
+            console.log(upload.version_id);
+          ' "$upload_output")
+          node scripts/project-command.mjs worker versions deploy "$version_id@100%" --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DNS_PUBLIC_VERIFIED: ${{ vars.DNS_PUBLIC_VERIFIED == 'true' && 'true' || 'false' }}
+          PAGES_PREVIEW_ORIGIN: https://${{ github.repository_owner }}.github.io
+          WRANGLER_LOG_SANITIZE: 'true'
+          WRANGLER_WRITE_LOGS: 'false'
+      - name: Verify published Worker version
+        if: steps.release.outcome == 'success'
+        run: |
           for wait in 0 8 16; do
             sleep "$wait"
             if node scripts/check-published.mjs --match; then exit 0; fi
           done
           echo 'The previous Worker version is available for manual rollback in Cloudflare.'
           exit 1
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          DNS_PUBLIC_VERIFIED: ${{ vars.DNS_PUBLIC_VERIFIED == 'true' && 'true' || 'false' }}
-          PAGES_PREVIEW_ORIGIN: https://${{ github.repository_owner }}.github.io
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: vars.INTEL_FREE_CACHE_ENABLED == 'true'
         with:
           path: |
