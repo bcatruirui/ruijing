@@ -38,7 +38,8 @@ if (process.argv.includes("--candidate")) {
   console.log(`Verified candidate ${local.version}. Currently published: ${published?.datasetVersion ?? "bootstrap"}.`);
 } else {
   if (!hasCoreCoverage(published.sources)) throw new Error("The deployed dataset is missing fresh core coverage");
-  const degraded = published.sources.filter(source => !fresh(source)).map(source => `${source.id} (${source.state})`);
+  const degraded = published.sources.filter(source => !fresh(source)).map(source =>
+    `${source.id} (${source.state === "ready" ? "expired" : source.state}; expires=${source.expiresAt ?? "unknown"})`);
   if (degraded.length) console.log(`Degraded public sources: ${degraded.join(", ")}`);
   if (local && published.datasetVersion !== local.version) throw new Error("Published dataset version differs from the tested candidate");
   if (origin) {

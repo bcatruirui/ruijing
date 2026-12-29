@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ROOT, now } from "./data-utils.mjs";
+import { probePublicSource } from "./public-fetch.mjs";
 
 // HEAD checks use fixed public URLs. This task never queries a visitor IP and never deploys.
 const targets = [
@@ -42,40 +43,7 @@ const results = [];
 for (let i = 0; i < targets.length; i += 3) {
   results.push(
     ...(await Promise.all(
-      targets.slice(i, i + 3).map(async ([id, url]) => {
-        try {
-          let response = await fetch(url, {
-            method: "HEAD",
-            redirect: "follow",
-            signal: AbortSignal.timeout(30000),
-          });
-          if ([403, 405, 501].includes(response.status)) {
-            response = await fetch(url, {
-              headers: { Range: "bytes=0-1023" },
-              redirect: "follow",
-              signal: AbortSignal.timeout(30000),
-            });
-            await response.body?.cancel();
-          }
-          return {
-            id,
-            url,
-            checkedAt: now(),
-            ok: response.ok,
-            status: response.status,
-            lastModified: response.headers.get("last-modified"),
-            contentLength: response.headers.get("content-length"),
-          };
-        } catch (error) {
-          return {
-            id,
-            url,
-            checkedAt: now(),
-            ok: false,
-            error: String(error.message).slice(0, 120),
-          };
-        }
-      }),
+      targets.slice(i, i + 3).map(([id, url]) => probePublicSource(id, url)),
     )),
   );
 }
