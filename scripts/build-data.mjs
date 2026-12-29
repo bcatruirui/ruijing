@@ -8,6 +8,7 @@ import { ffraudRelease, registerAsnReputation } from "./asn-reputation.mjs";
 import { registerAttributionFallbacks } from "./attribution-sources.mjs";
 import { cloudRangeIds, registerCloudRanges } from "./cloud-ranges.mjs";
 import { registerDshield } from "./dshield-source.mjs";
+import { expandRefreshDependencies } from "./refresh-schedule.mjs";
 import {
   ROOT,
   GENERATED,
@@ -57,13 +58,11 @@ await mkdir(stage, { recursive: true });
 await mkdir(attributions, { recursive: true });
 const sources = [];
 const onlyArg = process.argv.find(v => v.startsWith("--only="))?.slice(7);
-const only = onlyArg ? new Set(onlyArg.split(",")) : undefined;
+const only = onlyArg ? new Set(expandRefreshDependencies(onlyArg.split(","))) : undefined;
 const loaded = await readFile(path.join(GENERATED, "manifest.json"), "utf8")
   .then(JSON.parse).catch(error => { if (error.code !== "ENOENT") throw error; });
 const previousManifest = loaded?.profile === profile ? loaded : undefined;
 if (only && (!previousManifest || [...only].some(id => !["iptoasn-v4", "iptoasn-v6", "openasn", "dbip-city", "tor", "ffraud", "feodo", "monosans-proxies", "ffraud-asn", "carpathian", "dbip-asn", "ipverse-network", "dshield", ...cloudRangeIds].includes(id)))) throw new Error("Partial refresh requires matching profile and recognized sources");
-if (only && ["iptoasn-v4", "iptoasn-v6", "ffraud"].some(id => only.has(id))) only.add("ffraud-asn");
-if (only?.has("dbip-asn")) only.add("ipverse-network");
 
 class SourceWriter {
   constructor(source) {

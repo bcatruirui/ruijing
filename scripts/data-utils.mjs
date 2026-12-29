@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { isIP } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchWithRetry } from "./public-fetch.mjs";
 
 export const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -63,7 +64,7 @@ export async function download(
   if (reuse && await validated()) return { path: target, ...previous, cache: true };
   const validators = previous?.etag ? { "If-None-Match": previous.etag }
     : previous?.publishedAt ? { "If-Modified-Since": new Date(previous.publishedAt).toUTCString() } : {};
-  const request = (headers) => fetch(url, {
+  const request = (headers) => fetchWithRetry(() => fetch(url, {
     redirect: "follow",
     signal: AbortSignal.timeout(300_000),
     headers: {
@@ -71,14 +72,16 @@ export async function download(
         "Ruijing-IP-DataBuilder/1.0 (public-dataset-download; no visitor data)",
       ...headers,
     },
-  });
+  }), { attempts: 2 });
   let response = await request(validators);
   if (response.status === 304) {
     if (await validated()) return { path: target, ...previous, cache: true };
     response = await request({});
   }
-  if (!response.ok || !response.body)
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => {});
     throw new Error(`Download HTTP ${response.status}`);
+  }
   const announced = Number(response.headers.get("content-length"));
   if (announced > maxBytes) {
     await response.body.cancel();

@@ -11,7 +11,7 @@
     "dev": "node scripts/local-dev.mjs",
     "build": "node scripts/project-command.mjs build",
     "build:pages": "node scripts/project-command.mjs build-pages",
-    "test": "node scripts/project-command.mjs test run",
+    "test": "node --test tests/upstream-maintenance.test.mjs && node scripts/project-command.mjs test run",
     "test:watch": "node scripts/project-command.mjs test",
     "test:e2e": "node scripts/project-command.mjs e2e test",
     "data:build": "node scripts/build-data.mjs",
